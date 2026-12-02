@@ -29,7 +29,7 @@ The plugin runs in one of two **directions** (`request` or `response`) and perfo
 - Splits the token on `.` and takes the third (signature) segment.
 - Counter-signs that segment with the KMS backend:
   - `aws`: retrieves the public key, requires a unique matching registration in `config.keyset_name`, and calls `KMS:sign` with the resolved key ARN and configured `signature_algorithm`.
-  - `local`: requires exactly one public-key registration matching the private key in `config.keyset_name`, then signs the segment, verifies it round-trips, and base64url-encodes the result.
+  - `local`: requires exactly one public-key registration matching the private key in `config.keyset_name`, then signs the segment and base64url-encodes the result.
 - Writes the signature into the `X-Entity-Sig` header on the request (`access` phase) or response (buffered `response` phase).
 
 ### Get started with the `trust-kms` plugin

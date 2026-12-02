@@ -4,6 +4,17 @@ return {
   name = "trust-kms",
   entity_checks = {
     { custom_entity_check = {
+      field_sources = { "config.operation", "config.keyset_name" },
+      fn = function(entity)
+        local conf = entity.config
+        if conf.operation == "sign" and
+           (not conf.keyset_name or conf.keyset_name == ngx.null or conf.keyset_name == "") then
+          return nil, "config.keyset_name is required for signing"
+        end
+        return true
+      end
+    } },
+    { custom_entity_check = {
       field_sources = { "config.backend", "config.operation", "config.aws_alias" },
       fn = function(entity)
         local conf = entity.config
