@@ -161,8 +161,9 @@ function M.verify(conf, signature, input, hash_alg)
   local pk,
     err = cert:get_pubkey()
   if not pk then
+    err = err or "certificate has no public key"
     kong.log.err("Failed to create public key object: ", err)
-    return nil, "Failed to create public key object: " .. tostring(err)
+    return nil, "Failed to create public key object: " .. err
   end
 
   local ok,
