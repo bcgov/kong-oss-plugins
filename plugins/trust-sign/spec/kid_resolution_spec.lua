@@ -139,7 +139,7 @@ describe("trust-sign kid resolution", function()
   end)
 
   -- [Verifies: trust-sign.jwt-kid-resolution.unique-keyset-match-supplies-kid]
-  it("caches the resolved kid for 30s keyed by keyset and private-key fingerprint", function()
+  it("caches the resolved kid for 30s keyed by keyset and public-key fingerprint", function()
     local captured_key
     local captured_ttl
     local page_calls = 0
@@ -177,8 +177,8 @@ describe("trust-sign kid resolution", function()
     assert.is_nil(err)
     assert.equal("kid-active", kid)
     assert.equal(30, captured_ttl)
-    assert.matches("^trust_sign_kid:sdx%.edge%.myrg%.dev:", captured_key)
-    assert.matches(ngx.md5(PRIVATE_A), captured_key)
+    assert.matches("^trust_sign_public_kid:sdx%.edge%.myrg%.dev:", captured_key)
+    assert.matches(ngx.md5(PUBLIC_A), captured_key)
     assert.equal(1, page_calls)
   end)
 
@@ -278,8 +278,8 @@ describe("trust-sign kid resolution", function()
     assert.equal("kid-new", kid2)
     assert.equal(2, #kid_keys)
     assert.not_equal(kid_keys[1], kid_keys[2])
-    assert.matches(ngx.md5(pems[1]), kid_keys[1])
-    assert.matches(ngx.md5(pems[2]), kid_keys[2])
+    assert.matches(ngx.md5(PUBLIC_B), kid_keys[1])
+    assert.matches(ngx.md5(PUBLIC_A), kid_keys[2])
   end)
 
   it("does not observe an in-place file change while the pkey cache (ttl=0) still holds the old bytes", function()
