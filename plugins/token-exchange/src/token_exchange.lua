@@ -1,4 +1,5 @@
 local client_assertion = require("kong.plugins.token-exchange.client_assertion")
+local endpoints = require("kong.plugins.token-exchange.endpoints")
 local cjson = require "cjson.safe"
 local kong_meta = require "kong.meta"
 local kong = kong
@@ -69,6 +70,13 @@ local function same_scope_set(requested_scopes, granted_scopes)
 end
 
 local function do_token_exchange(conf, requested_scopes, requested_audiences)
+  local endpoint, endpoint_err, error_type = endpoints.select_endpoint(
+    conf, kong.ctx and kong.ctx.shared and kong.ctx.shared.jwt_keycloak_token
+  )
+  if endpoint_err then
+    kong.log.err("P2P token exchange endpoint selection failed: ", endpoint_err)
+    return nil, {code = "E6"}, error_type == "configuration" and 500 or 401
+  end
   local authorization = kong.request.get_header("Authorization")
   local subject_token = type(authorization) == "string"
     and authorization:match("Bearer%s+(.+)")
@@ -78,7 +86,7 @@ local function do_token_exchange(conf, requested_scopes, requested_audiences)
 
   -- get the client assertion token
   local client_assertion_token,
-    err = client_assertion.create_client_assertion(conf)
+    err = client_assertion.create_client_assertion(conf, endpoint)
   if not client_assertion_token then
     return nil, "failed to create client assertion: " .. (err or "unknown error"), 500
   end
@@ -115,7 +123,7 @@ local function do_token_exchange(conf, requested_scopes, requested_audiences)
   local res,
     err =
     httpc:request_uri(
-    conf.token_endpoint,
+    endpoint,
     {
       method = "POST",
       headers = {
