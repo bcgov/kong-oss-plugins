@@ -7,7 +7,8 @@
 | HTTP(S)-only protocols | config | Requirement: Configuration schema |
 | `config.private_key_location` (required string) | config | Requirement: Configuration schema; Requirement: Private key resolution |
 | `config.client_id` (required string) | config | Requirement: Configuration schema; Requirement: Client assertion contents; Requirement: Token endpoint request |
-| `config.token_endpoint` (required string) | config | Requirement: Configuration schema; Requirement: Client assertion contents; Requirement: Token endpoint request |
+| `config.token_endpoint` (legacy endpoint mode) | config | Requirement: Configuration schema; Requirement: Client assertion contents; Requirement: Token endpoint request |
+| `config.token_endpoints` (issuer mapping mode) | config | Requirement: P2P issuer endpoint selection; schema_spec.lua, token_exchange_spec.lua, client_assertion_spec.lua, request.spec.ts |
 | `config.algorithm` (six-value enum, default `RS256`) | config | Requirement: Configuration schema; Requirement: Client assertion contents |
 | `config.expiration` (number greater than zero, default `60`) | config | Requirement: Configuration schema; Requirement: Client assertion contents |
 | `config.key_id` (optional string) | config | Requirement: Configuration schema; Requirement: Client assertion contents |

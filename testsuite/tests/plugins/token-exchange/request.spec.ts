@@ -11,6 +11,7 @@ import {
 } from "../../../helpers/keycloak";
 import {
   KEY_PATHS,
+  decodeClientAssertion,
   addJwtVerification,
   capturesForClient,
   cleanupByPrefix,
@@ -44,6 +45,50 @@ test.describe("token-exchange — subject extraction and endpoint request", () =
 
   test.afterAll(async ({ request }) => {
     await cleanupByPrefix(request, PREFIX);
+  });
+
+  test("selects the endpoint from jwt-keycloak verified context and fails closed without a match", async ({ request }) => {
+    test.setTimeout(60_000);
+    const issuer = "http://keycloak.localtest.me:9081/auth/realms/e2e";
+    for (const mapped of [true, false]) {
+      const id = clientId(mapped ? "mapped-issuer" : "unmapped-issuer");
+      const subjectClient = await createClient(request, {
+        standardFlowEnabled: false,
+        directAccessGrantsEnabled: false,
+        protocolMappers: [audienceMapper("p2p exchange audience", id)],
+      });
+      const subjectToken = await clientLogin(subjectClient.clientId, subjectClient.clientSecret);
+      const selectedEndpoint = tokenEndpoint("success", { issuer: "selected" });
+      const { routeId, routePath } = await provisionPluginRoute(request, {
+        prefix: PREFIX,
+        config: {
+          private_key_location: KEY_PATHS.rsa2048,
+          client_id: id,
+          token_endpoints: [
+            { issuer: "https://unmatched.example/realm", token_endpoint: tokenEndpoint("success", { issuer: "wrong" }) },
+            ...(mapped ? [{ issuer, token_endpoint: selectedEndpoint }] : []),
+          ],
+        },
+      });
+      await addJwtVerification(request, routeId, routePath, id);
+      const response = await proxyRequest(request, routePath, {
+        headers: { Authorization: `Bearer ${subjectToken}` },
+      });
+      const captures = await capturesForClient(request, id);
+      if (mapped) {
+        expect(response.status()).toBe(200);
+        expect(captures.length).toBeGreaterThan(0);
+        for (const capture of captures) {
+          expect(capture.path).toBe(new URL(selectedEndpoint).pathname + new URL(selectedEndpoint).search);
+          expect(decodeClientAssertion(capture.form.client_assertion).payload.aud).toBe(selectedEndpoint);
+          expect(capture.form.subject_token).toBe(subjectToken);
+        }
+      } else {
+        expect(response.status()).toBe(401);
+        expect((await response.json()).error.code).toBe("E6");
+        expect(captures).toEqual([]);
+      }
+    }
   });
 
   // [Verifies: token-exchange.subject-token-extraction.bearer-token-extracted]

@@ -36,7 +36,8 @@ export const PUBLIC_KEY_FILES = {
 export type TokenExchangeConfig = {
   private_key_location: string;
   client_id: string;
-  token_endpoint: string;
+  token_endpoint?: string;
+  token_endpoints?: { issuer: string; token_endpoint: string }[];
   algorithm?: "RS256" | "RS384" | "RS512" | "ES256" | "ES384" | "ES512";
   expiration?: number;
   key_id?: string;
@@ -132,7 +133,8 @@ export async function provisionPluginRoute(
   const suffix = ++entityCounter;
   const serviceName = `${options.prefix}-svc-${suffix}`;
   const routeName = `${options.prefix}-rt-${suffix}`;
-  const routePath = `/${options.prefix}-${suffix}`;
+  // A fixed suffix prevents route -1 from matching -10 during DP propagation.
+  const routePath = `/${options.prefix}-${suffix}-route`;
 
   const service = await provisionKong(request, `${KONG_ADMIN_URL}/services`, {
     name: serviceName,
@@ -263,7 +265,10 @@ export async function waitForJwtVerification(
       },
     });
     lastStatus = response.status();
-    if (lastStatus === 401) {
+    // Mapping mode rejects missing verified context itself (E6). That response
+    // does not prove jwt-keycloak has reached every data plane yet.
+    const body = lastStatus === 401 ? await response.json().catch(() => undefined) : undefined;
+    if (lastStatus === 401 && body?.error?.code !== "E6") {
       consecutiveResponses += 1;
       if (consecutiveResponses >= requiredConsecutiveResponses) break;
     } else {

@@ -28,13 +28,38 @@ end
 describe("token-exchange configuration schema", function()
   -- [Verifies: token-exchange.configuration-schema.required-fields]
   it("rejects each missing required field", function()
-    for _, field in ipairs({ "private_key_location", "client_id", "token_endpoint" }) do
+    for _, field in ipairs({ "private_key_location", "client_id" }) do
       local config = canonical_config()
       config[field] = nil
 
       local ok, err = config_schema:validate(config)
       assert.is_falsy(ok)
       assert.is_truthy(err[field], "expected validation error for " .. field)
+    end
+  end)
+
+  it("requires exactly one endpoint mode and validates issuer entries", function()
+    local config = canonical_config()
+    config.token_endpoints = {{issuer = "https://dev.example/realm", token_endpoint = "https://dev.example/realm/token"}}
+    assert.is_falsy(config_schema:validate(config))
+    config.token_endpoint = nil
+    local processed = config_schema:process_auto_fields(config, "insert")
+    assert.is_truthy(config_schema:validate(processed))
+    config.token_endpoints = nil
+    assert.is_falsy(config_schema:validate(config))
+    for _, entries in ipairs({
+      {},
+      {{issuer = "", token_endpoint = "https://dev.example/token"}},
+      {{issuer = "https://dev.example", token_endpoint = "file:///etc/passwd"}},
+      {{issuer = "https://dev.example", token_endpoint = "https://user:pass@dev.example/token"}},
+      {{issuer = "https://dev.example", token_endpoint = "https://dev.example/token#fragment"}},
+      {
+        {issuer = "https://dev.example", token_endpoint = "https://dev.example/token"},
+        {issuer = "https://dev.example", token_endpoint = "https://dev.example/other"},
+      },
+    }) do
+      config.token_endpoints = entries
+      assert.is_falsy(config_schema:validate(config))
     end
   end)
 
