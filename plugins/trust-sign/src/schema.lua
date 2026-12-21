@@ -18,6 +18,12 @@ return {
             }
           },
           {
+            issuer = {
+              type = "string",
+              len_min = 1
+            }
+          },
+          {
             jwks_uri = {
               type = "string"
             }

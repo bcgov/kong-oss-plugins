@@ -112,6 +112,8 @@ With `direction = request`, the plugin SHALL set the request header named by `co
 
 **ID**: `trust-sign.jwt-token-format`
 
+When `config.issuer` is set, every request and response manifest, including bare responses, SHALL include `iss` equal to that exact value. Otherwise the plugin SHALL omit `iss`. The signer SHALL never copy the inbound issuer or derive it from `jwks_uri`.
+
 Every manifest token the plugin emits SHALL be a JWS compact serialization (three base64url-encoded segments): a JSON header containing `alg` (from required `config.alg`) and `kid` (the `kid` of the uniquely matching keyset entry for `config.keyset_name`, as defined in the JWT kid resolution requirement); a JSON payload containing the manifest claims plus `jti` (a fresh UUID per token) and `iat` (issue time, Unix seconds); and a signature over `<header>.<payload>` produced with the resolved private key using the digest derived from `config.alg` (`RS256`/`ES256` → sha256, `RS512`/`ES512` → sha512; for `ES256`/`ES512`, the signature is the JWA raw concatenation of `r` and `s`, not ASN.1/DER). `config.hash_alg`, if present, SHALL be ignored.
 
 #### Scenario: Token structure
@@ -296,7 +298,7 @@ The plugin SHALL set the JWT header `kid` to the `kid` of the unique Kong keyset
 
 **ID**: `trust-sign.configuration-schema`
 
-The plugin SHALL only apply to HTTP(S) traffic and SHALL enforce its config schema: `keyset_name`, `private_key_location`, `signature_header_key`, and `alg` are required; `signature_header_key` defaults to `"X-Edge-Token"` when omitted; `direction` must be one of `request`/`response`; `alg` must be one of `RS256`/`RS512`/`ES256`/`ES512`; `hash_alg` is ignored if present (or removed from the schema); `jwks_uri` is an optional string. There is no `keyid` field; the JWT `kid` is resolved from the named keyset.
+The plugin SHALL only apply to HTTP(S) traffic and SHALL enforce its config schema: `keyset_name`, `private_key_location`, `signature_header_key`, and `alg` are required; `signature_header_key` defaults to `"X-Edge-Token"` when omitted; `direction` must be one of `request`/`response`; `alg` must be one of `RS256`/`RS512`/`ES256`/`ES512`; `hash_alg` is ignored if present (or removed from the schema); `jwks_uri` is an optional string. `issuer` is an optional non-empty string identifying the signing runtime group and environment. There is no `keyid` field; the JWT `kid` is resolved from the named keyset.
 
 #### Scenario: Required fields enforced
 
@@ -339,7 +341,7 @@ The plugin SHALL only apply to HTTP(S) traffic and SHALL enforce its config sche
 
 This spec is the **source of truth** for the wire format consumed by `trust-verify-signature`. The shared contract:
 
-- **Manifest token**: a JWS compact JWT carried in the header named by `signature_header_key` (default `X-Edge-Token`). Header fields: `alg`, `kid`. Payload claims: `request_id`, `client_id`, `service_id`, `digest`, `jwks_uri`, `jti`, `iat` (any of the first five may be absent per the requirements above).
+- **Manifest token**: a JWS compact JWT carried in the header named by `signature_header_key` (default `X-Edge-Token`). Header fields: `alg`, `kid`. Payload claims: `request_id`, `client_id`, `service_id`, `digest`, `jwks_uri`, `iss`, `jti`, `iat` (any of the first six may be absent per the requirements above).
 - **Content-Digest header**: `<alg>=:<standard base64 of raw digest bytes>:`; this plugin always emits `sha-256` as the algorithm.
 - **Response-direction input**: the response signer reads the inbound request's `X-Edge-Token` header (a fixed name, independent of `signature_header_key`) and echoes its `request_id`, `client_id`, `service_id`, and `digest` claims.
 
