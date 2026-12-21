@@ -22,6 +22,7 @@ services:
       httpbun:
         condition: service_started
     environment:
+      - CI=${CI:-}
       - KONG_ADMIN_URL=http://kong-cp:8001
       - KONG_PROXY_URL=http://kong.localtest.me:8000
       - KONG_PROXY_TLS_URL=https://kong.localtest.me:8443

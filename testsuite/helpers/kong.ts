@@ -64,6 +64,8 @@ export async function provisionNewService(
 ): Promise<string> {
   const unqId = id.toString().padStart(8, "0");
   const newId = id.toString().padStart(8, "0");
+  // Keep generated routes outside the /001 and /002 fixture prefixes.
+  const routePath = `/e2e/${newId}-route`;
 
   const service = {
     ...base_service,
@@ -76,8 +78,7 @@ export async function provisionNewService(
     ...base_route,
     ...{
       id: `${unqId}-0000-0000-0000-0000${newId}`,
-      // Kong 3 -- paths: [`~/${newId}/.*`],
-      paths: [`/${newId}`],
+      paths: [routePath],
       name: `svc-${unqId}-${newId}-route`,
       service: { id: service.id },
     },
@@ -94,8 +95,7 @@ export async function provisionNewService(
     } else {
       pluginConfig.config["client_secret"] = clientDetails.clientSecret;
     }
-    pluginConfig.config["redirect_uri"] = `/${newId}/cb`;
-    //pluginConfig.config["session_path"] = `/${newId}`;
+    pluginConfig.config["redirect_uri"] = `${routePath}/cb`;
   } else if (plugin.name == "jwt-keycloak") {
     // pluginConfig.config["allowed_aud"] = clientDetails.clientId;
   }
@@ -104,7 +104,7 @@ export async function provisionNewService(
   await provisionKong(request, `${baseURL}/routes`, route);
   await provisionKong(request, `${baseURL}/plugins`, pluginConfig);
 
-  return `/${newId}`;
+  return routePath;
 }
 
 export async function provisionKong(
@@ -178,7 +178,11 @@ export async function waitForRouteReady(
 
   while (Date.now() < deadline) {
     try {
-      const res = await request.get(url, { timeout: perRequestTimeoutMs });
+      // Readiness concerns the gateway route, not a redirected login page.
+      const res = await request.get(url, {
+        timeout: perRequestTimeoutMs,
+        maxRedirects: 0,
+      });
       if (res.status() !== 404) {
         consecutive += 1;
         if (consecutive >= consecutiveNeeded) {

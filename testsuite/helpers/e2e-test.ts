@@ -5,7 +5,7 @@ import {
   Response,
   APIRequestContext,
 } from "@playwright/test";
-import { KONG_PROXY_URL } from "./kong";
+import { KONG_PROXY_URL, waitForRouteReady } from "./kong";
 import prepare from "./prepare-client-and-service";
 import logger from "./logger";
 
@@ -40,6 +40,11 @@ export default async function runE2Etest(
     ...pluginOverride,
   });
 
+  // Sample the load-balanced data planes before starting the browser flow.
+  await waitForRouteReady(request, routePath, {
+    timeoutMs: 15_000,
+    consecutive: 9,
+  });
   await page.context().clearCookies();
 
   // Use the new client setup to login
