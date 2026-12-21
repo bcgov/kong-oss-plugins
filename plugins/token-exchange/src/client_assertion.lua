@@ -90,9 +90,10 @@ end
 --   - private_key_location: The private key in PEM format (for signing)
 --   - algorithm: JWT signing algorithm (default: "RS256")
 --   - expiration: Token expiration time in seconds (default: 60)
+-- @param selected_endpoint string Optional request-local endpoint selected from verified issuer
 -- @return string|nil The signed JWT client assertion, or nil on error
 -- @return string|nil Error message if creation failed
-function create_client_assertion(config)
+function create_client_assertion(config, selected_endpoint)
   if not config then
     return nil, "configuration is required"
   end
@@ -101,7 +102,8 @@ function create_client_assertion(config)
     return nil, "client_id is required"
   end
 
-  if not config.token_endpoint then
+  local token_endpoint = selected_endpoint or config.token_endpoint
+  if not token_endpoint then
     return nil, "token_endpoint is required"
   end
 
@@ -117,7 +119,7 @@ function create_client_assertion(config)
   local payload = {
     iss = config.client_id, -- Issuer: client ID
     sub = config.client_id, -- Subject: client ID
-    aud = config.token_endpoint, -- Audience: token endpoint
+    aud = token_endpoint, -- Audience: the same endpoint used for this exchange
     jti = generate_jti(), -- Unique token identifier
     exp = now + expiration, -- Expiration time
     iat = now -- Issued at time

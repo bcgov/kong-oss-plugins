@@ -61,6 +61,26 @@ describe("token-exchange private key environment override", function()
     assert.equals(ENV_KEY_PATH, resolved_key_path)
   end)
 
+  it("signs the selected endpoint as audience without mutating configuration", function()
+    local signer = assert(require(SIGNER_MODULE))
+    signer.get_kong_key = function() return read_file(ENV_KEY_PATH) end
+    local create = assert(require("client_assertion").create_client_assertion)
+    local conf = {
+      private_key_location = CONFIG_KEY_PATH,
+      client_id = "p2p-client",
+      algorithm = "RS256",
+    }
+    for _, endpoint in ipairs({"https://dev.example/token", "https://test.example/token"}) do
+      local assertion = assert(create(conf, endpoint))
+      local payload = assertion:match("^[^.]+%.([^.]+)%.")
+      payload = payload:gsub("-", "+"):gsub("_", "/")
+      local claims = require("cjson.safe").decode(ngx.decode_base64(payload))
+      assert.equals(endpoint, claims.aud)
+      assert.equals("p2p-client", claims.iss)
+      assert.is_nil(conf.token_endpoint)
+    end
+  end)
+
   it("resolves kid from keyset_name without mutating plugin config", function()
     local signer = assert(require(SIGNER_MODULE))
     signer.get_kong_key = function()

@@ -1,4 +1,5 @@
 local typedefs = require "kong.db.schema.typedefs"
+local endpoints = require "kong.plugins.token-exchange.endpoints"
 
 local function validate_single_scope(value)
   if value == "" or value:find("%s") then
@@ -14,6 +15,10 @@ return {
     {
       config = {
         type = "record",
+        entity_checks = {
+          { mutually_exclusive = { "token_endpoint", "token_endpoints" } },
+          { at_least_one_of = { "token_endpoint", "token_endpoints" } },
+        },
         fields = {
           {
             private_key_location = {
@@ -30,8 +35,22 @@ return {
           {
             token_endpoint = {
               type = "string",
-              required = true
+              required = false
             }
+          },
+          {
+            token_endpoints = {
+              type = "array",
+              required = false,
+              custom_validator = endpoints.validate,
+              elements = {
+                type = "record",
+                fields = {
+                  { issuer = { type = "string", required = true } },
+                  { token_endpoint = { type = "string", required = true } },
+                },
+              },
+            },
           },
           {
             algorithm = {

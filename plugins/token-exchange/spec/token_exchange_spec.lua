@@ -10,6 +10,8 @@ describe("token-exchange scopes and audiences", function()
   local captured_request
   local warnings
   local exchange
+  local assertion_endpoint
+  local assertion_calls
   local authorization_header
 
   local function remember_module(name)
@@ -23,6 +25,8 @@ describe("token-exchange scopes and audiences", function()
       body = '{"access_token":"exchanged-token"}'
     }
     captured_request = nil
+    assertion_calls = 0
+    assertion_endpoint = nil
     warnings = {}
     authorization_header = "Bearer subject-token"
 
@@ -31,7 +35,9 @@ describe("token-exchange scopes and audiences", function()
     end
     package.loaded[MODULE] = nil
     package.loaded[ASSERTION_MODULE] = {
-      create_client_assertion = function()
+      create_client_assertion = function(_, endpoint)
+        assertion_calls = assertion_calls + 1
+        assertion_endpoint = endpoint
         return "client-assertion"
       end
     }
@@ -49,6 +55,7 @@ describe("token-exchange scopes and audiences", function()
     package.loaded[META_MODULE] = {version = "test"}
 
     _G.kong = {
+      ctx = {shared = {}},
       request = {
         get_header = function(name)
           assert.equals("Authorization", name)
@@ -87,6 +94,78 @@ describe("token-exchange scopes and audiences", function()
       audience = "configured-provider"
     }
   end
+
+  local function mapped_config()
+    local conf = config()
+    conf.token_endpoint = nil
+    conf.token_endpoints = {
+      {issuer = "https://dev.loginproxy.gov.bc.ca/auth/realms/standard", token_endpoint = "https://dev.loginproxy.gov.bc.ca/auth/realms/standard/protocol/openid-connect/token"},
+      {issuer = "https://test.loginproxy.gov.bc.ca/auth/realms/standard", token_endpoint = "https://test.loginproxy.gov.bc.ca/auth/realms/standard/protocol/openid-connect/token"},
+    }
+    return conf
+  end
+
+  it("uses one request-local endpoint for assertion and HTTP across alternating issuers", function()
+    local conf = mapped_config()
+    for _, index in ipairs({1, 2, 1, 2}) do
+      local entry = conf.token_endpoints[index]
+      _G.kong.ctx.shared.jwt_keycloak_token = {claims = {iss = entry.issuer}}
+      local token, err = exchange.do_token_exchange(conf, {"openid"})
+      assert.is_nil(err)
+      assert.equals("exchanged-token", token.access_token)
+      assert.equals(entry.token_endpoint, captured_request.uri)
+      assert.equals(entry.token_endpoint, assertion_endpoint)
+      assert.is_nil(conf.token_endpoint)
+    end
+  end)
+
+  it("fails before assertion or HTTP for absent, malformed, or nonexact verified issuers", function()
+    local conf = mapped_config()
+    local contexts = {
+      false, {}, {claims = false}, {claims = {}}, {claims = {iss = false}},
+      {claims = {iss = {conf.token_endpoints[1].issuer}}},
+      {claims = {iss = ""}}, {claims = {iss = "not-a-url"}},
+      {claims = {iss = "https://unknown.example"}},
+      {claims = {iss = conf.token_endpoints[1].issuer .. "/"}},
+      {claims = {iss = " " .. conf.token_endpoints[1].issuer}},
+      {claims = {iss = "https://DEV.loginproxy.gov.bc.ca/auth/realms/standard"}},
+    }
+    for _, context in ipairs(contexts) do
+      _G.kong.ctx.shared.jwt_keycloak_token = context
+      local token, err, status = exchange.do_token_exchange(conf, {"openid"})
+      assert.is_nil(token)
+      assert.same({code = "E6"}, err)
+      assert.equals(401, status)
+      assert.is_nil(captured_request)
+      assert.equals(0, assertion_calls)
+    end
+  end)
+
+  it("does not fall back when mapping configuration is invalid or ambiguous", function()
+    local conf = mapped_config()
+    conf.token_endpoint = "https://legacy.example/token"
+    _G.kong.ctx.shared.jwt_keycloak_token = {claims = {iss = conf.token_endpoints[1].issuer}}
+    for _, endpoints in ipairs({conf.token_endpoints, {}}) do
+      conf.token_endpoints = endpoints
+      local token, err, status = exchange.do_token_exchange(conf)
+      assert.is_nil(token)
+      assert.same({code = "E6"}, err)
+      assert.equals(500, status)
+      assert.is_nil(captured_request)
+      assert.equals(0, assertion_calls)
+      conf.token_endpoint = nil
+    end
+  end)
+
+  it("preserves the legacy endpoint without requiring verified issuer context", function()
+    local conf = config()
+    conf.token_endpoints = ngx.null
+    local token, err = exchange.do_token_exchange(conf)
+    assert.is_nil(err)
+    assert.equals("exchanged-token", token.access_token)
+    assert.equals(conf.token_endpoint, captured_request.uri)
+    assert.equals(conf.token_endpoint, assertion_endpoint)
+  end)
 
   it("parses and deduplicates scopes through the shared helper", function()
     assert.same(

@@ -16,7 +16,8 @@ token or terminates it with an error response.
 
 The plugin SHALL apply only to HTTP(S) traffic and SHALL expose a `config` record
 with these fields: `private_key_location` (required string), `client_id`
-(required string), `token_endpoint` (required string), `algorithm` (string,
+(required string), `token_endpoint` (optional legacy string), `token_endpoints` (optional array of
+`{issuer, token_endpoint}` records; exactly one endpoint mode is required), `algorithm` (string,
 default `RS256`, one of `RS256`/`RS384`/`RS512`/`ES256`/`ES384`/`ES512`),
 `expiration` (number, default `60`), `key_id` (optional string), `scopes` (array
 of strings, default empty), `scope_source` (string, default `configured`, one of
@@ -29,7 +30,7 @@ SHALL be greater than zero.
 
 **ID**: `token-exchange.configuration-schema.required-fields`
 
-- **WHEN** a plugin config omits `private_key_location`, `client_id`, or `token_endpoint`
+- **WHEN** a plugin config omits `private_key_location`, `client_id`, or both endpoint modes
 - **THEN** schema validation rejects the configuration
 
 #### Scenario: Enumerated algorithms are enforced
@@ -75,7 +76,7 @@ The plugin SHALL authenticate to the token endpoint with a compact JWS client
 assertion. Its protected header SHALL contain `alg` equal to `config.algorithm`
 and SHALL contain `kid` only when `config.key_id` is set. Its payload SHALL
 contain `iss` and `sub` equal to `config.client_id`, `aud` equal to
-`config.token_endpoint`, `iat` equal to the current Unix time in seconds, `exp`
+the endpoint selected for this request, `iat` equal to the current Unix time in seconds, `exp`
 equal to `iat + config.expiration`, and a fresh `jti` represented by 32
 hexadecimal characters. The signature SHALL cover the base64url-encoded header
 and payload, use the SHA-256, SHA-384, or SHA-512 digest identified by the `alg`
@@ -304,7 +305,7 @@ legacy direct-use behavior by requesting only `config.audience` when set.
 
 **ID**: `token-exchange.token-endpoint-request`
 
-The plugin SHALL send an HTTPS-verified `POST` to `config.token_endpoint` with
+The plugin SHALL send an HTTPS-verified `POST` to the selected configured token endpoint with
 `Content-Type: application/x-www-form-urlencoded`, `Accept: application/json`,
 and a form body whose parameter order is unspecified. The form SHALL contain
 `client_id`, the generated `client_assertion`, `client_assertion_type` equal to
@@ -601,3 +602,43 @@ connections, and require a successful exchange before enabling the cutover. An
 - The packaged `client_token` module's separate client-credentials request, including its singular `scope` and runtime-only `timeout` inputs: the access handler never invokes this module.
 - Direct calls to exported Lua helpers with nil or schema-invalid configuration: Kong schema validation prevents those inputs on the plugin request path.
 - An `x5c` certificate chain in the client assertion header: the only implementation is commented out.
+
+
+### Requirement: P2P issuer endpoint selection
+
+**ID**: `token-exchange.issuer-endpoint-selection`
+
+The plugin SHALL retain the existing behavior for `token_endpoint`-only
+configurations. It SHALL reject ambiguous configurations containing both
+`token_endpoint` and `token_endpoints`. A mapping SHALL contain at least one
+entry with valid HTTP(S) issuer/endpoint URLs without credentials or fragments,
+and SHALL reject duplicate issuers.
+
+In mapping mode, the plugin SHALL read only
+`kong.ctx.shared.jwt_keycloak_token.claims.iss`, populated after successful
+jwt-keycloak verification. It SHALL match the configured issuer exactly, without
+URL derivation, normalization, discovery, or legacy-endpoint fallback. Missing,
+malformed, and unmapped verified issuers SHALL return 401/E6 before assertion
+signing or an outbound token request. Invalid mapping configuration detected at
+runtime SHALL return 500/E6 before either operation.
+
+The selected endpoint SHALL be used for both the signed assertion `aud` and the
+HTTP exchange destination. Selection SHALL remain local to the request and SHALL
+NOT mutate the shared plugin configuration. Existing scopes, audience handling,
+headers, and response/error contracts remain unchanged outside the new E6 path.
+
+#### Scenario: Verified issuer selects assertion audience and destination
+
+- **WHEN** consecutive requests contain verified dev and test issuers
+- **THEN** each request uses its configured endpoint for the assertion and HTTP
+- **AND** neither request changes the endpoint selection for another request
+
+#### Scenario: Unknown or unverified issuer cannot initiate exchange
+
+- **WHEN** mapping mode has no valid exact match in the verified token context
+- **THEN** no assertion is signed and no token exchange request is sent
+
+#### Scenario: Legacy configuration remains supported
+
+- **WHEN** only `token_endpoint` is configured
+- **THEN** the plugin retains its existing single-endpoint behavior
