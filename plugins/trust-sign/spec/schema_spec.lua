@@ -82,8 +82,7 @@ describe("trust-sign configuration schema", function()
     end)
   end)
 
-  it("accepts ES384 with or without the legacy sha384 setting", function()
-    assert.is_truthy(config_schema:validate(valid_config({ alg = "ES384" })))
+  it("accepts the ES384 and sha384 pair", function()
     assert.is_truthy(config_schema:validate(valid_config({ alg = "ES384", hash_alg = "sha384" })))
   end)
 

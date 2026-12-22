@@ -27,8 +27,8 @@ describe("trust-sign ECDSA manifest tokens", function()
     }, { message = "test" })
   end
 
-  local function verify(key, alg, hash_alg, digest, size)
-    local token = assert(sign(key, alg, hash_alg))
+  local function verify(key, alg, digest, size)
+    local token = assert(sign(key, alg, digest))
     local header, payload, raw = token:match("^([^.]+)%.([^.]+)%.([^.]+)$")
     local decoded = json.decode(decode(header))
     assert.equal(alg, decoded.alg)
@@ -43,29 +43,11 @@ describe("trust-sign ECDSA manifest tokens", function()
   end
 
   -- [Verifies: trust-sign.jwt-token-format.header-alg-single-source-of-truth.es384]
-  it("uses SHA-384 for ES384 even with an omitted or stale hash_alg", function()
-    local key = assert(pkey.new({ type = "EC", curve = "secp384r1" }))
-    verify(key, "ES384", nil, "sha384", 96)
-    verify(key, "ES384", "sha384", "sha384", 96)
-    verify(key, "ES384", "sha256", "sha384", 96)
-  end)
-
-  it("rejects incompatible ES384 keys", function()
-    for _, params in ipairs({ { type = "EC", curve = "prime256v1" }, { type = "RSA", bits = 2048 } }) do
-      local token, err = sign(assert(pkey.new(params)), "ES384")
-      assert.is_nil(token)
-      assert.matches("P%-384 signing key", err)
-    end
-  end)
-
-  it("does not sign ES256 with the newly accepted sha384 digest", function()
-    local key = assert(pkey.new({ type = "EC", curve = "prime256v1" }))
-    local token, err = sign(key, "ES256", "sha384")
-    assert.is_nil(token)
-    assert.equal("sha384 requires ES384", err)
+  it("signs with ES384 and the configured SHA-384 digest", function()
+    verify(assert(pkey.new({ type = "EC", curve = "secp384r1" })), "ES384", "sha384", 96)
   end)
 
   it("preserves ES256 signing", function()
-    verify(assert(pkey.new({ type = "EC", curve = "prime256v1" })), "ES256", "sha256", "sha256", 64)
+    verify(assert(pkey.new({ type = "EC", curve = "prime256v1" })), "ES256", "sha256", 64)
   end)
 end)

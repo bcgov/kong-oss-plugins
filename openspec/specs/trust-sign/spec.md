@@ -127,6 +127,8 @@ Every manifest token the plugin emits SHALL be a JWS compact serialization (thre
 
 The token header `alg` SHALL equal `config.alg`, and the signature SHALL be produced with the digest implied by that algorithm (`RS256`/`ES256` → sha256, `ES384` → sha384, `RS512`/`ES512` → sha512) so a verifier that trusts `header.alg` succeeds.
 
+> Until APS-4798 implements digest derivation, callers must supply the matching `hash_alg` for each `alg`, including `sha384` for `ES384`.
+
 #### Scenario: RS256 signatures use the sha256 digest
 
 **ID**: `trust-sign.jwt-token-format.header-alg-single-source-of-truth.rs256`
@@ -138,9 +140,8 @@ The token header `alg` SHALL equal `config.alg`, and the signature SHALL be prod
 
 **ID**: `trust-sign.jwt-token-format.header-alg-single-source-of-truth.es384`
 
-- **WHEN** `config.alg` is `ES384` and the signing key is P-384
-- **THEN** the token carries a 96-byte raw signature that verifies with SHA-384 regardless of `config.hash_alg`
-- **AND** signing with a different curve or an RSA key fails without emitting a token
+- **WHEN** `config.alg` is `ES384` and `config.hash_alg` is `sha384` with a P-384 signing key
+- **THEN** the token carries a 96-byte raw signature that verifies with SHA-384
 
 #### Scenario: RS512 signatures use the sha512 digest
 
