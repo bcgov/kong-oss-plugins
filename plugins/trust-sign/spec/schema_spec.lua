@@ -82,6 +82,14 @@ describe("trust-sign configuration schema", function()
     end)
   end)
 
+  it("accepts the RS384 and sha384 pair", function()
+    assert.is_truthy(config_schema:validate(valid_config({ alg = "RS384", hash_alg = "sha384" })))
+  end)
+
+  it("accepts the ES384 and sha384 pair", function()
+    assert.is_truthy(config_schema:validate(valid_config({ alg = "ES384", hash_alg = "sha384" })))
+  end)
+
   -- [Verifies: trust-sign.configuration-schema.enumerated-fields]
   it("rejects direction and alg values outside their allowed sets", function()
     local processed = config_schema:process_auto_fields(valid_config({ direction = "sideways" }), "insert")

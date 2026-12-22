@@ -14,7 +14,7 @@
 | Private-key fingerprint after promotion/restart | input | Requirement: JWT kid resolution (new kid after restart) |
 | `config.signature_header_key` (required, default `X-Edge-Token`) | config | Requirement: Request manifest signing; Requirement: Response manifest signing; Requirement: Configuration schema |
 | `config.private_key_location` (required) | config | Requirement: Private key resolution; Requirement: Configuration schema |
-| `config.alg` (one_of RS256/RS512/ES256/ES512, required) | config | Requirement: JWT token format; Requirement: Configuration schema (pending APS-4798: required; digests derived; key-type check) |
+| `config.alg` (one_of RS256/RS384/RS512/ES256/ES384/ES512, required) | config | Requirement: JWT token format; Requirement: Configuration schema (pending APS-4798: required; digests derived; key-type check) |
 | `config.hash_alg` (ignored / removed) | config | Requirement: JWT token format; Requirement: Configuration schema (pending APS-4798: ignored or removed; digest from `alg`) |
 | `config.hash_alg` unset at runtime | config | Closed by APS-4798 — digest derived from required `alg` |
 | Private key type vs `config.alg` | config/runtime | Requirement: Configuration schema (pending APS-4798: fail 5xx when resolved key type mismatches `alg`) |
