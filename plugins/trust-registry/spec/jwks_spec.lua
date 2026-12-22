@@ -116,3 +116,37 @@ describe("additional public key types", function()
     end
   end)
 end)
+
+describe("trust-registry issuer discovery", function()
+  local prefix = "https://sdx.example/keysets/"
+
+  it("publishes distinct issuers and JWKS URLs for each existing set", function()
+    for _, name in ipairs({"sdx.edge.one.dev", "sdx.edge.two.dev"}) do
+      local sets = {select_by_name = function(_, selected)
+        assert.equals(name, selected)
+        return {id = "set-id"}
+      end}
+      local body, status = jwks.discovery(sets, name, prefix)
+      assert.equals(200, status)
+      assert.same({issuer = prefix .. name, jwks_uri = prefix .. name .. "/.well-known/jwks.json"}, body)
+    end
+  end)
+
+  it("does not advertise an aggregate, invalid or unconfigured issuer", function()
+    for _, name in ipairs({ngx.null, "", ".", "..", "a/b", "a?b", "a#b", "%2F"}) do
+      assert.equals(404, select(2, jwks.discovery({}, name, prefix)))
+    end
+    assert.equals(404, select(2, jwks.discovery({}, nil, prefix)))
+    assert.equals(404, select(2, jwks.discovery({}, "valid", nil)))
+  end)
+
+  it("distinguishes missing keysets from failed lookups", function()
+    local _, missing = daos({}, {missing = true})
+    assert.equals(404, select(2, jwks.discovery(missing, "unknown", prefix)))
+    local _, broken = daos({}, {lookup_error = true})
+    local body, status, err = jwks.discovery(broken, "broken", prefix)
+    assert.is_nil(body)
+    assert.equals(500, status)
+    assert.equals("database secret", err)
+  end)
+end)
