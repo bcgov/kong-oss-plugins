@@ -5,7 +5,7 @@
 The `trust-kms` plugin lets you perform key-management and signing operations against a Key Management Service (KMS) from inside Kong. It supports two backends:
 
 - **`aws`** — AWS KMS (asymmetric `SIGN_VERIFY` keys, e.g. `ECC_NIST_P521`).
-- **`local`** — a private key loaded from disk via the `KONG_SIGNING_CERT_KEY` / `KONG_SIGNING_CERT` environment variables.
+- **`local`** — a private key loaded from disk via `KONG_SIGNING_CERT_KEY`.
 
 The plugin can:
 
@@ -47,7 +47,6 @@ For the `local` backend, point Kong at the signing material:
 
 ```sh
 export KONG_SIGNING_CERT_KEY=/path/to/signing-private.pem
-export KONG_SIGNING_CERT=/path/to/signing-cert.pem
 ```
 
 For counter-signing with either backend, register the corresponding public key (PEM or JWK,
@@ -84,9 +83,14 @@ limitations apply (including HTTP/2 or gRPC upstreams). See
 The matched `kid` validates registration; `X-Entity-Sig` remains a raw encoded
 signature and does not carry a `kid`.
 
-`KONG_SIGNING_CERT` is no longer needed for local counter-signing; the registered
-public key replaces the mounted-certificate check. Local CSR creation still uses
-the certificate.
+### Organization key rotation
+
+The default local backend uses the mounted Edge private key for both CSR
+creation and counter-signing. It exports the CSR public key as PEM and JWK.
+Requesting another CSR does not rotate the key. Bootstrap or rotate the Edge
+key to P-384, restart Kong, then request and register the new organization
+certificate for each affected runtime group. Existing P-256 keys can still
+produce SHA-256 CSRs. P-384 keys produce SHA-384 CSRs.
 
 ## Configuration reference
 

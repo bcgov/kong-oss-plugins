@@ -284,8 +284,14 @@ function TrustKMSHandler:access(conf)
         )
       end
 
-      local new_csr_obj,
-        err = csr.new_csr_with_key(key, country, org_name, serial_number, common_name, san)
+      local digest_name
+      if key:get_key_type().sn == "id-ecPublicKey" and
+         key:get_parameters().group == require("resty.openssl.objects").txt2nid("secp384r1") then
+        digest_name = "sha384"
+      end
+      local new_csr_obj, err = csr.new_csr_with_key(
+        key, country, org_name, serial_number, common_name, san, digest_name
+      )
       if new_csr_obj == nil then
         return log.exit_with_reason(
           {plugin = PLUGIN_NAME, reason = "failed to build CSR with the local KMS key: " .. tostring(err)},
@@ -296,7 +302,15 @@ function TrustKMSHandler:access(conf)
 
       csr_obj = new_csr_obj
 
-      pub_key_obj = kms_local.get_public_key()
+      -- Export the public component of the same key that signed the CSR.
+      pub_key_obj = csr_obj:get_pubkey()
+      if not pub_key_obj or not csr_obj:verify(pub_key_obj) then
+        return log.exit_with_reason(
+          {plugin = PLUGIN_NAME, reason = "local CSR signature verification failed"},
+          500, {message = "Failed to verify organization CSR"}
+        )
+      end
+      kms_signature_algorithm = csr_obj:get_signature_name():gsub("^ecdsa%-with%-SHA", "ECDSA_SHA_")
     end
 
     -- Convert CSR to PEM format and return

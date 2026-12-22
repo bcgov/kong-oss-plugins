@@ -18,7 +18,7 @@ function new_csr(country, org_name, serial_number, common_name, san)
   return new_csr_with_key(key, country, org_name, serial_number, common_name, san)
 end
 
-function new_csr_with_key(key, country, org_name, serial_number, common_name, san)
+function new_csr_with_key(key, country, org_name, serial_number, common_name, san, digest_name)
   -- Step 1: Create the CSR
   local subject = openssl_x509_name.new()
   subject:add("C", country)
@@ -112,7 +112,14 @@ function new_csr_with_key(key, country, org_name, serial_number, common_name, sa
   -- end
 
   -- Sign the CSR with the local private key (standard CSR creation)
-  csr:sign(key)
+  if digest_name then
+    local md, digest_err = require("resty.openssl.digest").new(digest_name)
+    if not md then return nil, digest_err end
+    ok, err = csr:sign(key, md)
+    if not ok then return nil, err end
+  else
+    csr:sign(key)
+  end
 
   return csr
 end
