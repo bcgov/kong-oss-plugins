@@ -58,6 +58,7 @@ local TrustKMSHandler = {
 
 function TrustKMSHandler:access(conf)
   local operation = conf.operation
+  local kms_signature_algorithm = conf.signature_algorithm
 
   if conf.direction == "response" and operation == "sign" then
     -- Resolve registration before proxying, retaining the exact key for the response.
@@ -150,13 +151,11 @@ function TrustKMSHandler:access(conf)
     local requester_name = body_data["requester_name"]
     local requester_email = body_data["requester_email"]
 
-    local csr_obj, pub_key_obj, key_id, kms_signature_algorithm, err
+    local csr_obj
+    local pub_key_obj
 
     -- create a new Asymmetric KMS key
     if conf.backend == "aws" then
-      -- New keys always use the creation profile. Existing aliases keep their
-      -- configured counter-signing algorithm.
-      kms_signature_algorithm = kms_aws.creation_algorithm
       csr_obj,
         err = csr.new_csr(country, org_name, serial_number, common_name, san)
       if csr_obj == nil then
@@ -175,7 +174,7 @@ function TrustKMSHandler:access(conf)
           {message = "Failed to create key in KMS"}
         )
       end
-      key_id = new_key["KeyMetadata"]["KeyId"]
+      local key_id = new_key["KeyMetadata"]["KeyId"]
 
       kong.log.warn("Created new KMS key with KeyId: ", cjson.encode(new_key))
 
@@ -191,6 +190,7 @@ function TrustKMSHandler:access(conf)
       end
 
       -- Add the public key to CSR
+      local key_id = pub_key["body"]["KeyId"]
       local pub_key_der = pub_key["body"]["PublicKey"]
 
       pub_key_obj,
@@ -210,13 +210,7 @@ function TrustKMSHandler:access(conf)
         )
       end
 
-      local attached, attach_err = csr_obj:set_pubkey(pub_key_obj)
-      if not attached then
-        return log.exit_with_reason(
-          {plugin = PLUGIN_NAME, reason = "failed to set KMS public key: " .. tostring(attach_err)},
-          500, {message = "Failed to set CSR public key"}
-        )
-      end
+      csr_obj:set_pubkey(pub_key_obj)
 
       -- Set the signature algorithm in the CSR
       local sig_algorithm = csr.map_kms_to_openssl_algo(kms_signature_algorithm)
@@ -280,6 +274,7 @@ function TrustKMSHandler:access(conf)
         )
       end
     else
+      -- local key = kms_local.create_key(org_name, serial_number, common_name, requester_name, requester_email)
       local key = kms_local.create_key()
       if key == nil then
         return log.exit_with_reason(
@@ -289,8 +284,14 @@ function TrustKMSHandler:access(conf)
         )
       end
 
-      local new_csr_obj,
-        err = csr.new_csr_with_key(key, country, org_name, serial_number, common_name, san)
+      local digest_name
+      if key:get_key_type().sn == "id-ecPublicKey" and
+         key:get_parameters().group == require("resty.openssl.objects").txt2nid("secp384r1") then
+        digest_name = "sha384"
+      end
+      local new_csr_obj, err = csr.new_csr_with_key(
+        key, country, org_name, serial_number, common_name, san, digest_name
+      )
       if new_csr_obj == nil then
         return log.exit_with_reason(
           {plugin = PLUGIN_NAME, reason = "failed to build CSR with the local KMS key: " .. tostring(err)},
@@ -301,16 +302,15 @@ function TrustKMSHandler:access(conf)
 
       csr_obj = new_csr_obj
 
-      -- Export only the public part of the exact key used for this CSR.
+      -- Export the public component of the same key that signed the CSR.
       pub_key_obj = csr_obj:get_pubkey()
+      if not pub_key_obj or not csr_obj:verify(pub_key_obj) then
+        return log.exit_with_reason(
+          {plugin = PLUGIN_NAME, reason = "local CSR signature verification failed"},
+          500, {message = "Failed to verify organization CSR"}
+        )
+      end
       kms_signature_algorithm = csr_obj:get_signature_name():gsub("^ecdsa%-with%-SHA", "ECDSA_SHA_")
-    end
-
-    if not pub_key_obj or not csr_obj:verify(pub_key_obj) then
-      return log.exit_with_reason(
-        {plugin = PLUGIN_NAME, reason = "CSR signature does not match the organization public key"},
-        500, {message = "Failed to verify organization CSR"}
-      )
     end
 
     -- Convert CSR to PEM format and return
@@ -331,7 +331,7 @@ function TrustKMSHandler:access(conf)
         key_id = key_id,
         signing_algorithm = kms_signature_algorithm,
         csr = result,
-        pub_key = pub_key_obj:to_PEM("public"),
+        pub_key = pub_key_obj:to_PEM(),
         jwk = pub_key_obj:tostring("public", "JWK"),
         inputs = {
           country = country,

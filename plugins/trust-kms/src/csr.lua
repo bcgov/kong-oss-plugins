@@ -3,8 +3,6 @@ local openssl_x509_name = require("resty.openssl.x509.name")
 local openssl_x509_csr = require "resty.openssl.x509.csr"
 local openssl_extension = require("resty.openssl.x509.extension")
 local openssl_extensions = require("resty.openssl.x509.extensions")
-local digest = require "resty.openssl.digest"
-local p384_group = assert(require("resty.openssl.objects").txt2nid("secp384r1"))
 local ffi = require("ffi")
 local C = ffi.C
 
@@ -20,7 +18,7 @@ function new_csr(country, org_name, serial_number, common_name, san)
   return new_csr_with_key(key, country, org_name, serial_number, common_name, san)
 end
 
-function new_csr_with_key(key, country, org_name, serial_number, common_name, san)
+function new_csr_with_key(key, country, org_name, serial_number, common_name, san, digest_name)
   -- Step 1: Create the CSR
   local subject = openssl_x509_name.new()
   subject:add("C", country)
@@ -114,13 +112,14 @@ function new_csr_with_key(key, country, org_name, serial_number, common_name, sa
   -- end
 
   -- Sign the CSR with the local private key (standard CSR creation)
-  local md
-  if key:get_key_type().sn == "id-ecPublicKey" and key:get_parameters().group == p384_group then
-    md, err = digest.new("sha384")
-    if not md then return nil, err end
+  if digest_name then
+    local md, digest_err = require("resty.openssl.digest").new(digest_name)
+    if not md then return nil, digest_err end
+    ok, err = csr:sign(key, md)
+    if not ok then return nil, err end
+  else
+    csr:sign(key)
   end
-  ok, err = csr:sign(key, md)
-  if not ok then return nil, err end
 
   return csr
 end

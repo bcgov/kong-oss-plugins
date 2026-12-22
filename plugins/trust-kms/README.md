@@ -4,7 +4,7 @@
 
 The `trust-kms` plugin lets you perform key-management and signing operations against a Key Management Service (KMS) from inside Kong. It supports two backends:
 
-- **`aws`** — AWS KMS (new `SIGN_VERIFY` keys use `ECC_NIST_P384`).
+- **`aws`** — AWS KMS (asymmetric `SIGN_VERIFY` keys, e.g. `ECC_NIST_P521`).
 - **`local`** — a private key loaded from disk via `KONG_SIGNING_CERT_KEY`.
 
 The plugin can:
@@ -92,11 +92,6 @@ key to P-384, restart Kong, then request and register the new organization
 certificate for each affected runtime group. Existing P-256 keys can still
 produce SHA-256 CSRs. P-384 keys produce SHA-384 CSRs.
 
-AWS `create_key` generates a new P-384 key and signs its CSR with
-`ECDSA_SHA_384`. For `sign`, set `config.signature_algorithm` to match the
-key selected by the alias. Existing P-521 aliases can keep `ECDSA_SHA_512`.
-Creating a new key does not change an existing signing alias.
-
 ## Configuration reference
 
 ### Configuration
@@ -111,7 +106,7 @@ curl -X POST http://localhost:8001/services/{service}/plugins \
   --data "config.backend=aws" \
   --data "config.keyset_name=entity-signing-keys" \
   --data "config.aws_alias=alias/entity-signing" \
-  --data "config.signature_algorithm=ECDSA_SHA_384" \
+  --data "config.signature_algorithm=ECDSA_SHA_512" \
   --data "config.signature_header_key=Authorization"
 ```
 
@@ -126,7 +121,7 @@ plugins:
       backend: aws
       keyset_name: entity-signing-keys
       aws_alias: "alias/entity-signing"
-      signature_algorithm: ECDSA_SHA_384
+      signature_algorithm: ECDSA_SHA_512
       signature_header_key: Authorization
 ```
 
@@ -144,7 +139,7 @@ plugins:
 | `config.aws_alias`            | string |                 | AWS sign | AWS KMS alias name (`alias/entity-signing`) or alias ARN. Each plugin configuration selects its own alias. Ignored by local signing; not required for key creation. |
 | `config.keyset_name`          | string |                 | sign | Kong key set containing exactly one matching public key with a `kid`. |
 | `config.private_key_location` | string |                 | local sign | Private-key file path, unless `KONG_SIGNING_CERT_KEY` is set (takes precedence). |
-| `config.signature_algorithm`  | string | `ECDSA_SHA_512` | false    | AWS counter-signing algorithm for `sign`. One of `RSASSA_PSS_SHA_256`, `RSASSA_PSS_SHA_384`, `RSASSA_PSS_SHA_512`, `ECDSA_SHA_256`, `ECDSA_SHA_384`, `ECDSA_SHA_512`.     |
+| `config.signature_algorithm`  | string | `ECDSA_SHA_512` | false    | KMS signing algorithm. One of `RSASSA_PSS_SHA_256`, `RSASSA_PSS_SHA_384`, `RSASSA_PSS_SHA_512`, `ECDSA_SHA_256`, `ECDSA_SHA_384`, `ECDSA_SHA_512`.     |
 | `config.signature_header_key` | string |                 | false    | Header to read the edge token from when `operation=sign`. The third (signature) segment of the token is what gets counter-signed.                      |
 
 ## Using the plugin
@@ -167,12 +162,12 @@ curl -X POST https://gateway.example.com/kms/keys \
   }'
 ```
 
-Example AWS response (local responses omit `key_id`)
+The response contains:
 
 ```json
 {
   "key_id": "abcd-1234-...",
-  "signing_algorithm": "ECDSA_SHA_384",
+  "signing_algorithm": "ECDSA_SHA_512",
   "csr": "-----BEGIN CERTIFICATE REQUEST-----\n...",
   "pub_key": "-----BEGIN PUBLIC KEY-----\n...",
   "jwk": "{ \"kty\": \"EC\", ... }",
