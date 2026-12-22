@@ -5,6 +5,8 @@ local pl_file = require "pl.file"
 local json = require "cjson"
 local openssl_digest = require "resty.openssl.digest"
 local openssl_pkey = require "resty.openssl.pkey"
+local objects = require "resty.openssl.objects"
+local p384_group = assert(objects.txt2nid("secp384r1"))
 local table_concat = table.concat
 local base64 = require "ngx.base64"
 local encode_base64url = base64.encode_base64url
@@ -258,17 +260,22 @@ local function encode_jwt_token(conf, payload, key)
   }
   local signing_input = table_concat(segments, ".")
 
-  local signature =
-    assert(
-    openssl_pkey.new(key):sign(
-      signing_input,
-      conf.hash_alg,
-      nil,
-      {
-        ecdsa_use_raw = true
-      }
-    )
-  )
+  local signer, err = openssl_pkey.new(key)
+  if not signer then return nil, err end
+
+  local digest = conf.hash_alg
+  if conf.alg == "ES384" then
+    local params = signer:get_key_type().sn == "id-ecPublicKey" and signer:get_parameters()
+    if not params or params.group ~= p384_group then
+      return nil, "ES384 requires a P-384 signing key"
+    end
+    digest = "sha384"
+  elseif digest == "sha384" then
+    return nil, "sha384 requires ES384"
+  end
+
+  local signature, sign_err = signer:sign(signing_input, digest, nil, { ecdsa_use_raw = true })
+  if not signature then return nil, sign_err end
   segments[#segments + 1] = b64_encode(signature)
   return table_concat(segments, ".")
 end

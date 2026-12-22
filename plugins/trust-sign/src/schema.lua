@@ -61,6 +61,7 @@ return {
                 "RS256",
                 "RS512",
                 "ES256",
+                "ES384",
                 "ES512"
               }
             }
@@ -70,6 +71,7 @@ return {
               type = "string",
               one_of = {
                 "sha256",
+                "sha384",
                 "sha512"
               }
             }
