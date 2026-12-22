@@ -43,8 +43,7 @@ local function create_key(org_name, serial_number, common_name, requester_name, 
     {
       Description = "Key for " .. org_name .. " created from Kong Trust KMS Plugin",
       KeyUsage = "SIGN_VERIFY",
-      KeySpec = "ECC_NIST_P521",
-      CustomerMasterKeySpec = "ECC_NIST_P521", -- deprecated, but some SDKs still use it
+      KeySpec = "ECC_NIST_P384",
       Origin = "AWS_KMS",
       Tags = {
         {
@@ -290,6 +289,7 @@ end
 return {
   get_signing_key = get_signing_key,
   create_key = create_key,
+  creation_algorithm = "ECDSA_SHA_384",
   disable_key = disable_key,
   sign = sign,
   verify = verify,
