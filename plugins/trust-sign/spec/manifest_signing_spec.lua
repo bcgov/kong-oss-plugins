@@ -2,7 +2,7 @@ local pkey = require "resty.openssl.pkey"
 local decode = require("ngx.base64").decode_base64url
 local json = require "cjson"
 
-describe("trust-sign ECDSA manifest tokens", function()
+describe("trust-sign manifest tokens", function()
   local original_kong, original_sign
   before_each(function()
     original_kong, original_sign = _G.kong, package.loaded.sign
@@ -37,10 +37,15 @@ describe("trust-sign ECDSA manifest tokens", function()
     assert.equal(size, #signature)
     local public = assert(pkey.new(key:to_PEM("public")))
     local input = header .. "." .. payload
-    local opts = { ecdsa_use_raw = true }
+    local opts = { ecdsa_use_raw = alg:sub(1, 2) == "ES" }
     assert.is_true(public:verify(signature, input, digest, nil, opts))
     assert.is_falsy(public:verify(signature, input .. "x", digest, nil, opts))
   end
+
+  -- [Verifies: trust-sign.jwt-token-format.header-alg-single-source-of-truth.rs384]
+  it("signs with RS384 and the configured SHA-384 digest", function()
+    verify(assert(pkey.new({ type = "RSA", bits = 2048 })), "RS384", "sha384", 256)
+  end)
 
   -- [Verifies: trust-sign.jwt-token-format.header-alg-single-source-of-truth.es384]
   it("signs with ES384 and the configured SHA-384 digest", function()

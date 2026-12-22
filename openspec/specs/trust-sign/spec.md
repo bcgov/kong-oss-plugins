@@ -112,7 +112,7 @@ With `direction = request`, the plugin SHALL set the request header named by `co
 
 **ID**: `trust-sign.jwt-token-format`
 
-Every manifest token the plugin emits SHALL be a JWS compact serialization (three base64url-encoded segments): a JSON header containing `alg` (from required `config.alg`) and `kid` (the `kid` of the uniquely matching keyset entry for `config.keyset_name`, as defined in the JWT kid resolution requirement); a JSON payload containing the manifest claims plus `jti` (a fresh UUID per token) and `iat` (issue time, Unix seconds); and a signature over `<header>.<payload>` produced with the resolved private key using the digest derived from `config.alg` (`RS256`/`ES256` → sha256, `ES384` → sha384, `RS512`/`ES512` → sha512; for `ES256`/`ES384`/`ES512`, the signature is the JWA raw concatenation of `r` and `s`, not ASN.1/DER). `config.hash_alg`, if present, SHALL be ignored.
+Every manifest token the plugin emits SHALL be a JWS compact serialization (three base64url-encoded segments): a JSON header containing `alg` (from required `config.alg`) and `kid` (the `kid` of the uniquely matching keyset entry for `config.keyset_name`, as defined in the JWT kid resolution requirement); a JSON payload containing the manifest claims plus `jti` (a fresh UUID per token) and `iat` (issue time, Unix seconds); and a signature over `<header>.<payload>` produced with the resolved private key using the digest derived from `config.alg` (`RS256`/`ES256` → sha256, `RS384`/`ES384` → sha384, `RS512`/`ES512` → sha512; for `ES256`/`ES384`/`ES512`, the signature is the JWA raw concatenation of `r` and `s`, not ASN.1/DER). `config.hash_alg`, if present, SHALL be ignored.
 
 #### Scenario: Token structure
 
@@ -125,9 +125,9 @@ Every manifest token the plugin emits SHALL be a JWS compact serialization (thre
 
 **ID**: `trust-sign.jwt-token-format.header-alg-single-source-of-truth`
 
-The token header `alg` SHALL equal `config.alg`, and the signature SHALL be produced with the digest implied by that algorithm (`RS256`/`ES256` → sha256, `ES384` → sha384, `RS512`/`ES512` → sha512) so a verifier that trusts `header.alg` succeeds.
+The token header `alg` SHALL equal `config.alg`, and the signature SHALL be produced with the digest implied by that algorithm (`RS256`/`ES256` → sha256, `RS384`/`ES384` → sha384, `RS512`/`ES512` → sha512) so a verifier that trusts `header.alg` succeeds.
 
-> Until APS-4798 implements digest derivation, callers must supply the matching `hash_alg` for each `alg`, including `sha384` for `ES384`.
+> Until APS-4798 implements digest derivation, callers must supply the matching `hash_alg` for each `alg`, including `sha384` for `RS384` and `ES384`.
 
 #### Scenario: RS256 signatures use the sha256 digest
 
@@ -135,6 +135,13 @@ The token header `alg` SHALL equal `config.alg`, and the signature SHALL be prod
 
 - **WHEN** `config.alg` is `RS256` and a manifest token is emitted
 - **THEN** the token header `alg` equals `RS256`, and the signature verifies against the signing key using sha256
+
+#### Scenario: RS384 signatures use RSA and SHA-384
+
+**ID**: `trust-sign.jwt-token-format.header-alg-single-source-of-truth.rs384`
+
+- **WHEN** `config.alg` is `RS384` and `config.hash_alg` is `sha384` with an RSA signing key
+- **THEN** the token header contains `RS384` and the signature verifies with SHA-384 and the corresponding RSA public key
 
 #### Scenario: ES384 signatures use P-384 and SHA-384
 
@@ -305,7 +312,7 @@ The plugin SHALL set the JWT header `kid` to the `kid` of the unique Kong keyset
 
 **ID**: `trust-sign.configuration-schema`
 
-The plugin SHALL only apply to HTTP(S) traffic and SHALL enforce its config schema: `keyset_name`, `private_key_location`, `signature_header_key`, and `alg` are required; `signature_header_key` defaults to `"X-Edge-Token"` when omitted; `direction` must be one of `request`/`response`; `alg` must be one of `RS256`/`RS512`/`ES256`/`ES384`/`ES512`; `hash_alg` is ignored if present (or removed from the schema); `jwks_uri` is an optional string. There is no `keyid` field; the JWT `kid` is resolved from the named keyset.
+The plugin SHALL only apply to HTTP(S) traffic and SHALL enforce its config schema: `keyset_name`, `private_key_location`, `signature_header_key`, and `alg` are required; `signature_header_key` defaults to `"X-Edge-Token"` when omitted; `direction` must be one of `request`/`response`; `alg` must be one of `RS256`/`RS384`/`RS512`/`ES256`/`ES384`/`ES512`; `hash_alg` is ignored if present (or removed from the schema); `jwks_uri` is an optional string. There is no `keyid` field; the JWT `kid` is resolved from the named keyset.
 
 #### Scenario: Required fields enforced
 
@@ -341,7 +348,7 @@ The plugin SHALL only apply to HTTP(S) traffic and SHALL enforce its config sche
 **ID**: `trust-sign.configuration-schema.alg-must-match-key-type`
 
 - **TAG**: pending — APS-4798
-- **WHEN** the resolved private key (from `config.private_key_location`, or `KONG_SIGNING_CERT_KEY` when set) is RSA but `config.alg` is `ES256`/`ES384`/`ES512`, or the key is ECDSA but `config.alg` is `RS256`/`RS512`
+- **WHEN** the resolved private key (from `config.private_key_location`, or `KONG_SIGNING_CERT_KEY` when set) is RSA but `config.alg` is `ES256`/`ES384`/`ES512`, or the key is ECDSA but `config.alg` is `RS256`/`RS384`/`RS512`
 - **THEN** the plugin does not emit a signed manifest and the exchange fails with a 5xx response (checked when the key is loaded for signing, so env overrides are covered)
 
 ## Interop / shared contract

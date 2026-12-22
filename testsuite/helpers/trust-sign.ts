@@ -327,9 +327,10 @@ export function decodeJwt(token: string): DecodedJwt {
   };
 }
 
-/** sha256 or sha512 as derived from a JWS alg per the spec. */
-export function digestForAlg(alg: string): "sha256" | "sha512" {
+/** Digest as derived from a JWS alg per the spec. */
+export function digestForAlg(alg: string): "sha256" | "sha384" | "sha512" {
   if (alg === "RS256" || alg === "ES256") return "sha256";
+  if (alg === "RS384" || alg === "ES384") return "sha384";
   if (alg === "RS512" || alg === "ES512") return "sha512";
   throw new Error(`unsupported alg: ${alg}`);
 }
@@ -341,7 +342,7 @@ export function digestForAlg(alg: string): "sha256" | "sha512" {
 export function verifyJws(
   jwt: DecodedJwt,
   publicKeyPem: string,
-  digest: "sha256" | "sha512"
+  digest: "sha256" | "sha384" | "sha512"
 ): boolean {
   const key = crypto.createPublicKey(publicKeyPem);
   const verifyKey: crypto.VerifyKeyObjectInput =
@@ -359,7 +360,7 @@ export function verifyJws(
 /** Sign a JWS compact JWT with a fixture private key (for inbound-token tests). */
 export function signJwt(
   payload: Record<string, unknown>,
-  options: { alg: "RS256" | "RS512" | "ES256" | "ES512"; kid: string; keyFile: string }
+  options: { alg: "RS256" | "RS384" | "RS512" | "ES256" | "ES384" | "ES512"; kid: string; keyFile: string }
 ): string {
   const header = { alg: options.alg, kid: options.kid, typ: "JWT" };
   const signingInput = `${b64urlEncode(JSON.stringify(header))}.${b64urlEncode(

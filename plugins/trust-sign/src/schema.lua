@@ -59,6 +59,7 @@ return {
               type = "string",
               one_of = {
                 "RS256",
+                "RS384",
                 "RS512",
                 "ES256",
                 "ES384",
