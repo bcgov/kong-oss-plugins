@@ -29,6 +29,19 @@ local function public_jwk(key)
   return result
 end
 
+-- The public prefix is shared by all edges and independent of the request Host.
+function M.discovery(keysets, name, prefix)
+  if type(prefix) ~= "string" or type(name) ~= "string"
+    or not name:match("^[%w._~-]+$") or name == "." or name == ".." then
+    return nil, 404
+  end
+  local set, err = keysets:select_by_name(name)
+  if err then return nil, 500, err end
+  if not set then return nil, 404 end
+  local issuer = prefix .. name
+  return {issuer = issuer, jwks_uri = issuer .. "/.well-known/jwks.json"}, 200
+end
+
 -- DAO injection keeps persistence faults testable without mocking the handler/PDK.
 function M.build(keys, keysets, name)
   local iterator

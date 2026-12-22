@@ -7,6 +7,7 @@ export async function provisionPluginRoute(request: APIRequestContext, options: 
     prefix: string;
     config: {
         key_set?: string;
+        issuer_prefix?: string;
     };
     serviceTags?: string[];
     capture?: string;

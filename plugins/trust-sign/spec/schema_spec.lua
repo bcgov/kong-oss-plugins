@@ -47,6 +47,13 @@ describe("trust-sign configuration schema", function()
     assert.equal("X-Edge-Token", processed.signature_header_key)
   end)
 
+  it("accepts a configured issuer and rejects an empty issuer", function()
+    assert.is_truthy(config_schema:validate(valid_config({ issuer = "https://edge.example.test/dev" })))
+    local ok, err = config_schema:validate(valid_config({ issuer = "" }))
+    assert.is_falsy(ok)
+    assert.is_truthy(err and err.issuer)
+  end)
+
   -- [Verifies: trust-sign.configuration-schema.required-fields]
   it("rejects configs missing keyset_name or private_key_location", function()
     for _, missing in ipairs({ "keyset_name", "private_key_location" }) do

@@ -82,3 +82,26 @@ test('POST returns same JWKS as GET', async ({ request }) => {
     expect(await published(request, route.routePath)).toEqual({ keys: [JSON.parse(k.jwk)] });
     expect(await published(request, route.routePath, 'POST')).toEqual({ keys: [JSON.parse(k.jwk)] });
 });
+
+// [Verifies: trust-registry.issuer-discovery.per-keyset]
+test('discovers the matching public JWKS for each captured keyset', async ({ request }) => {
+    const a = await set(request);
+    const b = await set(request);
+    const ka = await key(request, a);
+    const kb = await key(request, b);
+    const prefix = 'https://sdx.example/keysets/';
+    const route = await provisionPluginRoute(request, {
+        prefix: PREFIX, capture: a.name, config: { issuer_prefix: prefix, key_set: b.name },
+    });
+    for (const [keyset, entry] of [[a, ka], [b, kb]]) {
+        const path = route.routePath.replace(a.name, keyset.name);
+        const metadata = await published(request, path + '/.well-known/openid-configuration');
+        const issuer = prefix + keyset.name;
+        expect(metadata).toEqual({ issuer, jwks_uri: issuer + '/.well-known/jwks.json' });
+        const localPath = metadata.jwks_uri.replace(issuer, path);
+        expect(await published(request, localPath)).toEqual({ keys: [JSON.parse(entry.jwk)] });
+    }
+    const missing = route.routePath.replace(a.name, PREFIX + '-missing');
+    const response = await proxyGet(request, missing + '/.well-known/openid-configuration', { attempts: 1 });
+    expect(response.status()).toBe(404);
+});

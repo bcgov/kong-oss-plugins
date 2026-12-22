@@ -9,7 +9,7 @@ Publish public keys registered in Kong as a JWKS response from routes using trus
 ### Requirement: Configuration schema
 **ID**: `trust-registry.configuration-schema`
 
-The plugin SHALL support HTTP and HTTPS. Its config record contains only `key_set`: optional string, default unset (nil), with no enumerated values or custom validation rules.
+The plugin SHALL support HTTP and HTTPS. Both `key_set` and `issuer_prefix` are optional strings. Set `issuer_prefix` to the canonical public URL ending in `/keysets/` on every edge, for example `https://sdx.example/keysets/`.
 
 #### Scenario: Canonical configuration
 **ID**: `trust-registry.configuration-schema.valid-config`
@@ -21,10 +21,21 @@ The plugin SHALL support HTTP and HTTPS. Its config record contains only `key_se
 - **WHEN** config contains key_set="registry-example"
 - **THEN** configuration validation succeeds
 
+### Requirement: Issuer discovery
+**ID**: `trust-registry.issuer-discovery`
+
+Route GET `/keysets/{key_set}/.well-known/openid-configuration` to this plugin with the named capture `key_set`. The issuer SHALL equal the configured public prefix plus the selected keyset name. The request Host and serving edge SHALL have no effect. Discovery SHALL use the same capture precedence and lookup errors as JWKS publication. Without a prefix or a single valid keyset, return 404. An aggregate JWKS has no issuer.
+
+#### Scenario: Per-keyset metadata
+**ID**: `trust-registry.issuer-discovery.per-keyset`
+- **WHEN** two existing keysets are requested through the same discovery route
+- **THEN** each JSON response contains its own `issuer` and `jwks_uri` equal to that issuer followed by `/.well-known/jwks.json`
+- **AND** following each URL returns only that keyset's public keys
+
 ### Requirement: Keyset selection
 **ID**: `trust-registry.keyset-selection`
 
-The plugin SHALL choose a keyset using the named route URI capture `key_set` first, then config.key_set, and otherwise enumerate all Kong keys. A route must attach this plugin; the plugin does not itself restrict request method or path. Successful responses have status 200, Content-Type application/json, and a JSON object with a keys member.
+The plugin SHALL choose a keyset using the named route URI capture `key_set` first, then config.key_set, and otherwise enumerate all Kong keys. A route must attach this plugin; the plugin does not itself restrict request method or path. Successful JWKS responses have status 200, Content-Type application/json, and a JSON object with a keys member.
 
 #### Scenario: All registered keys
 **ID**: `trust-registry.keyset-selection.all-keys`

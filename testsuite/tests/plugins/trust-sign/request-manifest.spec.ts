@@ -13,6 +13,7 @@ import {
 
 const PREFIX = uniquePrefix("trust-sign");
 
+const ISSUER = "https://edge.example.test/sdx.edge.myrg.dev";
 const JWKS_URI = "https://jwks.example.test/keys.json";
 
 let keyset: SigningKeyset;
@@ -28,7 +29,7 @@ test.describe("trust-sign — request manifest signing", () => {
   });
 
   // [Verifies: trust-sign.request-manifest-signing.standard-request-signing]
-  test("signs the configured header with identity, digest and jwks_uri claims", async ({
+  test("signs the configured header with identity, digest, iss and jwks_uri claims", async ({
     request,
   }) => {
     const { routePath } = await provisionPluginRoute(request, {
@@ -37,6 +38,7 @@ test.describe("trust-sign — request manifest signing", () => {
       config: trustSignConfig(keyset.keysetName, {
         direction: "request",
         signature_header_key: "X-Trust-Manifest",
+        issuer: ISSUER,
         jwks_uri: JWKS_URI,
       }),
     });
@@ -58,6 +60,7 @@ test.describe("trust-sign — request manifest signing", () => {
     expect(payload.client_id).toBe("c1");
     expect(payload.service_id).toBe("s1");
     expect(payload.digest).toBe(findHeader(echoedHeaders, "Content-Digest"));
+    expect(payload.iss).toBe(ISSUER);
     expect(payload.jwks_uri).toBe(JWKS_URI);
 
     // request_id is the Kong request ID for this exchange
@@ -106,7 +109,9 @@ test.describe("trust-sign — request manifest signing", () => {
     const echoedHeaders = (await res.json()).headers;
     const token = findHeader(echoedHeaders, "X-Edge-Token");
     expect(token).toBeTruthy();
-    expect(decodeJwt(token!).payload).not.toHaveProperty("jwks_uri");
+    const { payload } = decodeJwt(token!);
+    expect(payload).not.toHaveProperty("iss");
+    expect(payload).not.toHaveProperty("jwks_uri");
   });
 
   // [Verifies: trust-sign.request-manifest-signing.signature-header-key-defaults-to-x-edge-token]

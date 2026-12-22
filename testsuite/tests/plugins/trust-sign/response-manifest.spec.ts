@@ -13,6 +13,7 @@ import {
 
 const PREFIX = uniquePrefix("trust-sign");
 
+const ISSUER = "https://edge.example.test/sdx.edge.myrg.dev";
 const JWKS_URI = "https://jwks.example.test/keys.json";
 
 const UUID_RE =
@@ -38,6 +39,7 @@ test.describe("trust-sign — response manifest signing", () => {
       prefix: PREFIX,
       config: trustSignConfig(keyset.keysetName, {
         direction: "response",
+        issuer: ISSUER,
         jwks_uri: JWKS_URI,
         // distinct from the fixed inbound header name X-Edge-Token
         signature_header_key: "X-Response-Token",
@@ -45,6 +47,7 @@ test.describe("trust-sign — response manifest signing", () => {
     });
 
     const inboundClaims = {
+      iss: "https://caller.example.test",
       request_id: "inbound-req-id-1",
       client_id: "inbound-client",
       service_id: "inbound-service",
@@ -69,7 +72,8 @@ test.describe("trust-sign — response manifest signing", () => {
     expect(payload.client_id).toBe(inboundClaims.client_id);
     expect(payload.service_id).toBe(inboundClaims.service_id);
     expect(payload.digest).toBe(inboundClaims.digest);
-    // jwks_uri comes from this plugin instance's config, not the inbound token
+    // Both discovery claims belong to the response signer.
+    expect(payload.iss).toBe(ISSUER);
     expect(payload.jwks_uri).toBe(JWKS_URI);
   });
 
@@ -105,6 +109,7 @@ test.describe("trust-sign — response manifest signing", () => {
       prefix: PREFIX,
       config: trustSignConfig(keyset.keysetName, {
         direction: "response",
+        issuer: ISSUER,
         jwks_uri: JWKS_URI,
       }),
     });
@@ -116,6 +121,7 @@ test.describe("trust-sign — response manifest signing", () => {
     expect(responseToken).toBeTruthy();
 
     const { payload } = decodeJwt(responseToken);
+    expect(payload.iss).toBe(ISSUER);
     expect(payload.jwks_uri).toBe(JWKS_URI);
     expect(payload.jti).toMatch(UUID_RE);
     expect(typeof payload.iat).toBe("number");
@@ -153,6 +159,7 @@ test.describe("trust-sign — response manifest signing", () => {
     const responseToken = res.headers()["x-edge-token"];
     expect(responseToken).toBeTruthy();
     const { payload } = decodeJwt(responseToken);
+    expect(payload).not.toHaveProperty("iss");
     expect(payload.jwks_uri).toBe(JWKS_URI);
     expect(payload.jti).toMatch(UUID_RE);
     expect(typeof payload.iat).toBe("number");

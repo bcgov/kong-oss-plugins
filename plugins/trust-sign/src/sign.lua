@@ -290,6 +290,7 @@ end
 -- @param payload_hash the payload hash
 -- @return the JWT payload (table)
 local function build_jwt_payload(conf, payload)
+  payload.iss = type(conf.issuer) == "string" and conf.issuer or nil
   payload.jti = utils.uuid()
   payload.iat = ngx.time()
 

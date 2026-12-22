@@ -8,7 +8,11 @@ return {
       config = {
         type = "record",
         fields = {
-          {key_set = {type = "string", required = false, default = nil}}
+          {key_set = {type = "string", required = false, default = nil}},
+          {issuer_prefix = {
+            type = "string",
+            match = "^https?://[^/?#%s]+/[^?#%s]*/$"
+          }}
         }
       }
     }
